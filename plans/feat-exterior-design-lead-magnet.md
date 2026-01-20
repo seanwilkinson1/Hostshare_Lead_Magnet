@@ -30,27 +30,6 @@
 
 ---
 
-## Enhancement Summary
-
-**Deepened on:** 2026-01-20
-**Sections enhanced:** 8
-**Research agents used:** Google Maps API, Lead Magnet UX, Gemini Image Generation, Architecture Strategy, Security Sentinel, Performance Oracle, Code Simplicity, Next.js 14 Patterns
-
-### Key Improvements
-1. **Google Maps API modernization** - Use new PlaceAutocompleteElement (required since March 2025) with session tokens for 80% cost reduction
-2. **Optimized lead gate timing** - Gate after processing completion (not before) achieves 40%+ conversion vs 25% for pre-processing gates
-3. **Two-step Gemini generation** - Generate base architectural drawing first, then overlay amenity labels for consistent quality
-4. **Simplified MVP option** - Can reduce from 9 steps to 3-4 steps for faster launch with progressive enhancement
-
-### New Considerations Discovered
-- PlaceAutocomplete API deprecated March 2025 - must use PlaceAutocompleteElement
-- Gemini returns JPEG by default - always use `.jpg` extension to avoid format mismatches
-- Session tokens reduce Google Places costs from $17/1000 to $2.83/1000
-- Bot prevention critical for AI-powered tools - implement honeypot + timing + reCAPTCHA v3
-- Server-Sent Events (SSE) preferred over polling for real-time progress updates on Vercel
-
----
-
 ## Overview
 
 An interactive web tool for hostshare.co that helps short-term rental property owners visualize exterior/landscape improvements that could increase their booking rates and revenue. Users enter their property address, the system pulls an aerial satellite view from Google Maps, and then generates **architectural-style site plan drawings** showing their property transformed with profitable outdoor amenities—complete with labeled callouts identifying each feature.
@@ -147,69 +126,6 @@ Three tiers with expandable details showing included amenities:
   - "Properties with fire pits see a 25% revenue boost"
   - Rotating tips and stats
 
-##### Research Insights: Processing State UX
-
-**Progress Indicator Best Practices:**
-- Show stage-based progress, not percentage (users can't estimate AI completion %)
-- Stages: "Analyzing property..." → "Designing layout..." → "Adding amenities..." → "Finalizing..."
-- Update every 5-8 seconds to maintain engagement
-- Include subtle animation (pulsing, drawing lines) to show activity
-
-**Implementation with Server-Sent Events (SSE):**
-```typescript
-// Server: /api/generate/route.ts
-export async function POST(req: Request) {
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      controller.enqueue(encoder.encode('data: {"stage": "analyzing", "progress": 10}\n\n'));
-
-      // Fetch satellite image
-      const satellite = await fetchSatelliteImage(lat, lng);
-      controller.enqueue(encoder.encode('data: {"stage": "designing", "progress": 30}\n\n'));
-
-      // Generate with Gemini
-      const result = await generateSitePlan(satellite, amenities);
-      controller.enqueue(encoder.encode('data: {"stage": "complete", "imageUrl": "..."}\n\n'));
-
-      controller.close();
-    }
-  });
-
-  return new Response(stream, {
-    headers: { 'Content-Type': 'text/event-stream' }
-  });
-}
-
-// Client: useEventSource hook
-function ProcessingPage() {
-  const [stage, setStage] = useState('analyzing');
-
-  useEffect(() => {
-    const eventSource = new EventSource('/api/generate?jobId=...');
-    eventSource.onmessage = (e) => {
-      const data = JSON.parse(e.data);
-      setStage(data.stage);
-      if (data.stage === 'complete') {
-        router.push(`/results/${data.resultId}`);
-      }
-    };
-    return () => eventSource.close();
-  }, []);
-}
-```
-
-**Content Rotation Strategy:**
-- Show 4-6 rotating facts, each for 8-10 seconds
-- Include property-type-specific tips (coastal properties, mountain retreats, etc.)
-- End with "Almost there..." when nearing completion
-- Never show stale "waiting" state - always animate something
-
-**Timeout Handling:**
-- Set 90-second hard timeout with graceful error message
-- Offer "Try Again" button that preserves all user selections
-- Log timeouts for monitoring AI service health
-
 #### Step 7: Lead Gate (After Processing)
 - Shows blurred/watermarked preview of results (teaser approach)
 - Form fields:
@@ -218,45 +134,6 @@ function ProcessingPage() {
   - Phone (optional)
 - Privacy consent checkbox
 - Submit unlocks full results
-
-##### Research Insights: Lead Gate Timing & UX
-
-**Critical Finding - Gate AFTER Processing:**
-- Gates placed after processing completion convert at 40%+ (vs 25% for pre-processing gates)
-- Users have already invested time waiting - sunk cost drives completion
-- Blurred preview creates "so close" urgency that boosts conversion
-
-**Optimal Form Design:**
-- Email-only forms convert 20-30% higher than multi-field forms
-- Consider: Start with email only, capture name in follow-up email flow
-- Phone field (optional) should use `tel` input type with country code selector
-- Auto-focus email field on page load
-
-**Teaser Preview Techniques:**
-```css
-/* Blur + watermark for teaser effect */
-.teaser-preview {
-  filter: blur(8px);
-  position: relative;
-}
-.teaser-preview::after {
-  content: "Enter email to reveal";
-  position: absolute;
-  /* ... overlay styling */
-}
-```
-
-**Conversion Boosters:**
-- Show "1,247 property owners have used this tool" (social proof)
-- Add "Your design is ready!" headline with checkmark animation
-- Include "No spam, unsubscribe anytime" near submit button
-- Use action-oriented button text: "Reveal My Design" vs generic "Submit"
-
-**A/B Test Candidates:**
-- Email-only vs email + name
-- Blur intensity (4px vs 8px vs 12px)
-- Pre-gate microcopy variations
-- Button color and text
 
 #### Step 8: Results Display
 Two deliverables:
@@ -319,59 +196,6 @@ autocomplete.addListener('place_changed', () => {
 });
 ```
 
-#### Research Insights: Google Maps API
-
-**Best Practices (2025+):**
-- **CRITICAL**: PlaceAutocomplete widget deprecated March 2025 - use `PlaceAutocompleteElement` instead
-- Use session tokens for 80% cost reduction ($17 → $2.83 per 1000 requests)
-- Implement debouncing (300ms) on address input to reduce API calls
-- Cache geocoded addresses in Vercel KV to avoid repeat lookups
-
-**Updated Implementation Pattern:**
-```typescript
-// Modern PlaceAutocompleteElement (required since March 2025)
-import { APIProvider, useMapsLibrary } from '@vis.gl/react-google-maps';
-
-function AddressInput({ onPlaceSelect }) {
-  const places = useMapsLibrary('places');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!places || !inputRef.current) return;
-
-    const autocomplete = new places.PlaceAutocompleteElement({
-      inputElement: inputRef.current,
-      types: ['address'],
-      componentRestrictions: { country: 'us' },
-    });
-
-    autocomplete.addListener('gmp-placeselect', async (event) => {
-      const place = event.place;
-      await place.fetchFields({ fields: ['location', 'formattedAddress'] });
-      onPlaceSelect({
-        lat: place.location.lat(),
-        lng: place.location.lng(),
-        address: place.formattedAddress,
-      });
-    });
-
-    return () => autocomplete.remove();
-  }, [places]);
-
-  return <input ref={inputRef} placeholder="Enter property address" />;
-}
-```
-
-**Cost Optimization:**
-- Session tokens: Group autocomplete + place details into one billable session
-- Implement client-side caching for recently searched addresses
-- Rate limit: Max 10 autocomplete sessions per IP per hour
-
-**Edge Cases:**
-- Rural addresses may not resolve - provide manual lat/lng entry fallback
-- Handle "ZERO_RESULTS" gracefully with helpful error message
-- Some properties span multiple addresses - allow pin adjustment after initial selection
-
 **Step 2: Fetch Satellite Image**
 ```typescript
 // Google Maps Static API - Satellite view
@@ -387,43 +211,6 @@ const mapUrl = `https://maps.googleapis.com/maps/api/staticmap?`
 - Zoom 19-20: Individual property (best for single-family homes)
 - Zoom 18: Property with surrounding context (larger lots)
 - Zoom 17: Estate properties or large rural plots
-
-#### Research Insights: Satellite Image Fetching
-
-**Dynamic Zoom Selection:**
-```typescript
-// Estimate property size from address type and adjust zoom
-function getOptimalZoom(placeTypes: string[]): number {
-  if (placeTypes.includes('premise')) return 19;        // Standard home
-  if (placeTypes.includes('subpremise')) return 20;     // Apartment/condo
-  if (placeTypes.includes('establishment')) return 18;  // Commercial
-  return 19; // Default
-}
-```
-
-**Image Quality Considerations:**
-- Request 640x640 for standard (free tier compatible)
-- Request 2048x2048 for premium quality (requires billing)
-- Always use `scale=2` for retina displays
-- Add `format=png` for lossless quality before AI processing
-
-**Enhanced Static Maps URL:**
-```typescript
-const mapUrl = new URL('https://maps.googleapis.com/maps/api/staticmap');
-mapUrl.searchParams.set('center', `${lat},${lng}`);
-mapUrl.searchParams.set('zoom', getOptimalZoom(placeTypes).toString());
-mapUrl.searchParams.set('size', '800x800');
-mapUrl.searchParams.set('scale', '2');           // Retina quality
-mapUrl.searchParams.set('maptype', 'satellite');
-mapUrl.searchParams.set('format', 'png');        // Lossless for AI
-mapUrl.searchParams.set('key', process.env.GOOGLE_MAPS_API_KEY);
-```
-
-**Fallback for Low-Quality Imagery:**
-- Some rural/new areas have outdated or low-res satellite imagery
-- Detect image quality by checking contrast/detail levels
-- Show warning: "Satellite imagery for this area may be limited"
-- Offer manual property outline drawing as fallback (future feature)
 
 ### AI Generation Strategy
 
@@ -458,77 +245,6 @@ The result should look like a professional landscape architect's conceptual site
 **Alternative: Two-Step Generation (if single prompt quality is insufficient)**
 1. Generate base architectural line drawing from satellite
 2. Overlay amenity placements with separate generation or programmatic overlay
-
-#### Research Insights: Gemini Image Generation
-
-**Best Practices:**
-- **Model**: Use `gemini-3-pro-image-preview` (latest, best quality for architectural drawings)
-- **CRITICAL**: Gemini returns JPEG by default - always save with `.jpg` extension to avoid format mismatch errors
-- Use multi-turn chat for iterative refinement if first generation needs adjustment
-- Include explicit style anchors: "architectural blueprint", "landscape architect presentation", "site plan rendering"
-
-**Recommended Two-Step Approach:**
-```python
-import os
-from google import genai
-from google.genai import types
-
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-
-# Step 1: Generate base architectural drawing
-response = client.models.generate_content(
-    model="gemini-3-pro-image-preview",
-    contents=[
-        "Transform this satellite image into a clean architectural site plan. "
-        "Style: professional landscape architecture presentation with white background, "
-        "dark line work, property boundary marked with dashed line, "
-        "existing structures as solid outlines. Include north arrow.",
-        satellite_image  # PIL Image object
-    ],
-    config=types.GenerateContentConfig(
-        response_modalities=['TEXT', 'IMAGE'],
-        image_config=types.ImageConfig(
-            aspect_ratio="1:1",
-            image_size="2K"  # Higher quality for detail
-        ),
-    ),
-)
-
-# Step 2: Add amenity overlays with labels
-base_drawing = response.parts[1].as_image()
-response = client.models.generate_content(
-    model="gemini-3-pro-image-preview",
-    contents=[
-        f"Add these amenities to this architectural site plan with numbered callouts: "
-        f"{amenity_list}. Place each amenity in a logical position. "
-        f"Use circled numbers (①②③) as labels pointing to each feature.",
-        base_drawing
-    ],
-    config=types.GenerateContentConfig(
-        response_modalities=['TEXT', 'IMAGE'],
-    ),
-)
-
-# IMPORTANT: Save as JPEG (Gemini's native format)
-final_image = response.parts[1].as_image()
-final_image.save("site_plan.jpg")  # Always .jpg, not .png!
-```
-
-**Prompt Engineering Tips:**
-- Be explicit about what to PRESERVE (building footprint, driveway, property lines)
-- Specify exact label format (numbered callouts, legend style)
-- Include negative prompts: "Do not add photorealistic textures, do not change building locations"
-- Request specific architectural conventions: hatching for grass, stippling for gravel
-
-**Quality Checks:**
-- Implement confidence scoring - if Gemini returns text indicating uncertainty, trigger regeneration
-- Allow users to regenerate with adjusted prompts (same session, no re-gate)
-- Cache successful prompts per property type for consistency
-
-**Performance:**
-- Generation typically takes 15-45 seconds
-- Use 1K resolution for previews, 2K for final output
-- Consider batch processing for multiple tier previews
 
 ### Amenity × Property Type Matrix
 
@@ -593,201 +309,42 @@ const AMENITY_MATRIX = {
   /index.ts                    # TypeScript types
 ```
 
-### Research Insights: Architecture & Security
-
-#### Architecture Recommendations
-
-**Server-Side AI Generation (Required):**
-- NEVER expose Gemini API key to client - all AI calls must go through Next.js API routes
-- Use Vercel KV or Redis for job queue and result storage
-- Implement polling pattern for Vercel compatibility (SSE works but has edge function limits)
-
-**URL-Based State Management:**
-```typescript
-// Each step has its own URL for better UX and analytics
-/                        # Landing
-/design?address=...      # After address entry
-/design?address=...&lat=...&lng=...  # After confirmation
-/design?...&type=coastal&tier=competitive  # After selection
-/processing?jobId=...    # During generation
-/results/[resultId]      # Final results (shareable URL)
-```
-
-**Next.js 14 Patterns:**
-```typescript
-// Use Server Actions for form submissions
-'use server';
-
-export async function submitAddress(formData: FormData) {
-  const address = formData.get('address');
-  const geocoded = await geocodeAddress(address);
-  redirect(`/design?lat=${geocoded.lat}&lng=${geocoded.lng}`);
-}
-
-// Use useActionState for pending states
-function AddressForm() {
-  const [state, action, isPending] = useActionState(submitAddress, null);
-  return (
-    <form action={action}>
-      <input name="address" disabled={isPending} />
-      <button disabled={isPending}>
-        {isPending ? 'Looking up...' : 'Continue'}
-      </button>
-    </form>
-  );
-}
-```
-
-#### Security Implementation
-
-**API Key Protection:**
-- Store all API keys in environment variables (never in client code)
-- Use Vercel's encrypted environment variables for production
-- Implement request signing for sensitive operations
-
-**Rate Limiting Strategy:**
-```typescript
-// Multi-layer rate limiting
-const rateLimiters = {
-  ip: new RateLimiter({ max: 10, window: '1h' }),      // Per IP
-  email: new RateLimiter({ max: 3, window: '24h' }),   // Per email
-  global: new RateLimiter({ max: 1000, window: '1h' }) // Total
-};
-
-export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for');
-  const { email } = await req.json();
-
-  if (!rateLimiters.ip.check(ip)) return new Response('Too many requests', { status: 429 });
-  if (email && !rateLimiters.email.check(email)) return new Response('Email limit reached', { status: 429 });
-  // ... continue processing
-}
-```
-
-**Bot Prevention (Critical for AI Tools):**
-- Honeypot field: Hidden input that bots fill, humans don't
-- Timing check: Reject submissions faster than 3 seconds
-- JavaScript challenge: Require JS execution before form submission
-- reCAPTCHA v3: Invisible scoring for suspicious behavior
-
-```typescript
-// Honeypot + timing implementation
-function LeadForm() {
-  const [loadTime] = useState(Date.now());
-
-  async function handleSubmit(formData: FormData) {
-    // Honeypot check
-    if (formData.get('website')) return; // Bot filled hidden field
-
-    // Timing check
-    const elapsed = Date.now() - loadTime;
-    if (elapsed < 3000) return; // Too fast, likely bot
-
-    // Continue with submission...
-  }
-
-  return (
-    <form action={handleSubmit}>
-      <input name="email" type="email" required />
-      {/* Honeypot - hidden from humans */}
-      <input name="website" style={{ display: 'none' }} tabIndex={-1} />
-    </form>
-  );
-}
-```
-
-**GDPR/CCPA Compliance:**
-- Explicit consent checkbox for email marketing
-- Link to privacy policy (required)
-- Data retention policy: Delete unused leads after 90 days
-- Provide email unsubscribe in every communication
-
 ---
 
 ## Acceptance Criteria
 
 ### Functional Requirements
 
-- [x] Users can enter property address via Google Places Autocomplete
-- [x] System fetches satellite aerial image from Google Maps Static API
-- [x] Users can confirm/adjust the aerial view to ensure property is captured
-- [x] Users select from 4 property types: Coastal, Mountain, Rural, Urban
-- [x] Users select from 3 amenity tiers: Essential, Competitive, Luxury
-- [x] System generates architectural site plan drawing within 60 seconds
-- [x] Site plan includes numbered callouts for each amenity
-- [x] Results include amenity legend with ROI data for each item
-- [x] Lead gate captures email and first name before showing full results
-- [x] Results include before/after comparison (satellite vs site plan)
+- [ ] Users can enter property address via Google Places Autocomplete
+- [ ] System fetches satellite aerial image from Google Maps Static API
+- [ ] Users can confirm/adjust the aerial view to ensure property is captured
+- [ ] Users select from 4 property types: Coastal, Mountain, Rural, Urban
+- [ ] Users select from 3 amenity tiers: Essential, Competitive, Luxury
+- [ ] System generates architectural site plan drawing within 60 seconds
+- [ ] Site plan includes numbered callouts for each amenity
+- [ ] Results include amenity legend with ROI data for each item
+- [ ] Lead gate captures email and first name before showing full results
+- [ ] Results include before/after comparison (satellite vs site plan)
 - [ ] Results include downloadable PDF package
 - [ ] Users can regenerate with different options (same session, no re-gate)
 - [ ] Returning users (by email) skip lead gate
 
 ### Non-Functional Requirements
 
-- [x] Mobile-responsive design (mobile-first)
-- [x] Address autocomplete works on mobile keyboards
-- [x] Processing feedback every 5 seconds during generation
-- [ ] Page load < 3 seconds (requires testing)
-- [ ] Works on Chrome, Safari, Firefox, Edge (latest 2 versions) (requires testing)
-- [ ] WCAG 2.1 AA accessibility compliance (partial - needs audit)
-
-#### Research Insights: Performance Optimization
-
-**Image Optimization:**
-```typescript
-// Convert satellite images to WebP for 30-50% size reduction
-import sharp from 'sharp';
-
-async function optimizeImage(buffer: Buffer) {
-  return sharp(buffer)
-    .webp({ quality: 85 })
-    .resize(800, 800, { fit: 'cover' })
-    .toBuffer();
-}
-
-// Use Next.js Image component for automatic optimization
-import Image from 'next/image';
-<Image
-  src={satelliteUrl}
-  alt="Property aerial view"
-  width={400}
-  height={400}
-  placeholder="blur"
-  blurDataURL={lowQualityPreview}
-/>
-```
-
-**Progressive Loading Strategy:**
-1. Show low-quality placeholder immediately (base64, ~2KB)
-2. Load medium-quality preview (100KB)
-3. Load full-quality on demand (300KB+)
-
-**Lazy Loading:**
-- Defer Google Maps SDK load until address input focused
-- Use dynamic imports for heavy components (map, image comparison slider)
-```typescript
-const BeforeAfterSlider = dynamic(() => import('./BeforeAfterSlider'), {
-  loading: () => <Skeleton height={400} />
-});
-```
-
-**Caching Strategy:**
-- Cache satellite images in Vercel KV (keyed by lat/lng rounded to 4 decimals)
-- Cache generated site plans for 24 hours (allow regeneration)
-- Use SWR for client-side data fetching with stale-while-revalidate
-
-**Core Web Vitals Targets:**
-- LCP: < 2.5s (lazy load non-critical images)
-- FID: < 100ms (minimize JS bundle)
-- CLS: < 0.1 (reserve space for dynamic content)
+- [ ] Mobile-responsive design (mobile-first)
+- [ ] Address autocomplete works on mobile keyboards
+- [ ] Processing feedback every 5 seconds during generation
+- [ ] Page load < 3 seconds
+- [ ] Works on Chrome, Safari, Firefox, Edge (latest 2 versions)
+- [ ] WCAG 2.1 AA accessibility compliance
 
 ### Quality Gates
 
-- [ ] AI generation success rate > 90% (requires production testing)
-- [ ] Lead capture conversion rate trackable via analytics (requires analytics integration)
-- [x] Error states for all failure modes (address not found, API failure, generation timeout)
+- [ ] AI generation success rate > 90%
+- [ ] Lead capture conversion rate trackable via analytics
+- [ ] Error states for all failure modes (address not found, API failure, generation timeout)
 - [ ] Rate limiting: 3 generations per email per 24 hours
-- [ ] Google Maps API usage monitored for cost control (requires monitoring setup)
+- [ ] Google Maps API usage monitored for cost control
 
 ---
 
@@ -838,53 +395,6 @@ const BeforeAfterSlider = dynamic(() => import('./BeforeAfterSlider'), {
 | Long processing times frustrate users | Medium | High | Engaging wait content, clear time estimates |
 | Lead form friction too high | Low | High | A/B test form fields, start with email only |
 | Google Maps API costs spike | Low | Medium | Rate limiting per user, usage monitoring alerts |
-
----
-
-## Simplified MVP Option
-
-Based on simplicity analysis, the 9-step flow can be reduced to 3-4 steps for faster launch:
-
-### Minimal Viable Flow (3 Steps)
-
-```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  1. Address +   │────▶│  2. Processing  │────▶│  3. Results +   │
-│  Property Type  │     │  + Lead Gate    │     │  Site Plan      │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-```
-
-**Step 1: Combined Input**
-- Address autocomplete
-- Property type (4 radio buttons)
-- Default to "Competitive" tier (can upgrade/downgrade in results)
-
-**Step 2: Processing + Gate**
-- Show engaging loading content
-- Gate appears when processing completes (email only)
-- No separate confirmation step
-
-**Step 3: Results**
-- Site plan with amenities
-- Tier selector to regenerate with different amenities (no re-gate)
-- CTA to book consultation
-
-### What to Cut for MVP
-
-| Feature | Keep/Cut | Rationale |
-|---------|----------|-----------|
-| Confirm aerial view step | Cut | Users can report issues in results |
-| Amenity tier selection | Simplify | Default to Competitive, allow change in results |
-| Before/after slider | Cut | Nice-to-have, add in v1.1 |
-| PDF download | Cut | Add after validating core flow |
-| Returning user detection | Cut | Optimize later with analytics data |
-
-### Progressive Enhancement Path
-
-1. **MVP (Week 1-2)**: 3-step flow, single tier, basic results
-2. **v1.1 (Week 3)**: Add tier selection, before/after comparison
-3. **v1.2 (Week 4)**: PDF export, returning user detection
-4. **v2.0 (Month 2)**: Interior design mode
 
 ---
 
