@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { PageSpinner } from '@/components/ui';
 import type { PropertyType, AmenityTier, ProcessingStatus } from '@/lib/types';
 
 const FACTS = [
@@ -44,6 +45,7 @@ function ProcessingContent() {
   const [currentFact, setCurrentFact] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const hasStarted = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const lat = searchParams.get('lat');
   const lng = searchParams.get('lng');
@@ -66,6 +68,15 @@ function ProcessingContent() {
       return;
     }
 
+    // Cancel any previous request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    // Create new AbortController for this request
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const response = await fetch('/api/generate', {
         method: 'POST',
@@ -78,13 +89,15 @@ function ProcessingContent() {
           propertyType,
           amenityTier,
         }),
+        signal: controller.signal,
       });
 
       if (!response.ok) {
-        throw new Error('Failed to start generation');
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to start generation');
       }
 
-      // Use SSE to track progress
+      // Use SSE to track progress with proper buffer handling
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
 
@@ -92,49 +105,70 @@ function ProcessingContent() {
         throw new Error('No response body');
       }
 
+      let buffer = '';
+
       while (true) {
+        // Check if aborted
+        if (controller.signal.aborted) {
+          reader.cancel();
+          break;
+        }
+
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
+        // Append new data to buffer
+        buffer += decoder.decode(value, { stream: true });
 
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6)) as ProcessingStatus;
-              setStatus(data);
+        // Process complete messages (separated by double newlines)
+        const messages = buffer.split('\n\n');
+        // Keep the last potentially incomplete message in the buffer
+        buffer = messages.pop() || '';
 
-              if (data.stage === 'complete' && data.resultId) {
-                // Navigate to gate page with result ID
-                const params = new URLSearchParams({
-                  lat,
-                  lng,
-                  address,
-                  type: propertyType,
-                  tier: amenityTier,
-                  sessionId: data.resultId,
-                });
-                router.push(`/gate?${params.toString()}`);
-                return;
+        for (const message of messages) {
+          const lines = message.split('\n');
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6)) as ProcessingStatus;
+                setStatus(data);
+
+                if (data.stage === 'complete' && data.resultId) {
+                  // Navigate to gate page with result ID
+                  const params = new URLSearchParams({
+                    lat,
+                    lng,
+                    address,
+                    type: propertyType,
+                    tier: amenityTier,
+                    sessionId: data.resultId,
+                  });
+                  router.push(`/gate?${params.toString()}`);
+                  return;
+                }
+
+                if (data.stage === 'error') {
+                  setError(data.error || 'An error occurred');
+                  return;
+                }
+              } catch {
+                // Skip malformed JSON (shouldn't happen with buffer handling)
+                console.warn('Failed to parse SSE message:', line);
               }
-
-              if (data.stage === 'error') {
-                setError(data.error || 'An error occurred');
-                return;
-              }
-            } catch {
-              // Ignore parse errors for partial chunks
             }
           }
         }
       }
     } catch (err) {
+      // Don't show error if request was aborted
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
       setError(err instanceof Error ? err.message : 'An error occurred');
     }
   }, [lat, lng, address, zoom, propertyType, amenityTier, router]);
 
-  // Start generation on mount
+  // Start generation on mount, cleanup on unmount
   useEffect(() => {
     if (!lat || !lng || !address || !propertyType || !amenityTier) {
       router.push('/address');
@@ -145,6 +179,13 @@ function ProcessingContent() {
       hasStarted.current = true;
       startGeneration();
     }
+
+    // Cleanup: abort any pending request when component unmounts
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
   }, [lat, lng, address, propertyType, amenityTier, router, startGeneration]);
 
   const stageInfo = STAGES[status.stage];
@@ -254,31 +295,7 @@ function ProcessingContent() {
 
 export default function ProcessingPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center">
-          <svg
-            className="h-8 w-8 animate-spin text-green-600"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            />
-          </svg>
-        </div>
-      }
-    >
+    <Suspense fallback={<PageSpinner />}>
       <ProcessingContent />
     </Suspense>
   );

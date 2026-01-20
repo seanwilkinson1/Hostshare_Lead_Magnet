@@ -7,13 +7,6 @@
   --foreground: #171717;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   color: var(--foreground);
   background: var(--background);
@@ -27,47 +20,13 @@ body {
   }
 }
 
-/* Custom animations */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-/* Blur overlay for lead gate */
+/* Blur overlay for lead gate teaser */
 .blur-overlay {
   filter: blur(8px);
   transition: filter 0.3s ease;
 }
 
-.blur-overlay.revealed {
-  filter: blur(0);
-}
-
-/* Processing animation */
-@keyframes draw {
-  0% {
-    stroke-dashoffset: 1000;
-  }
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-.animate-draw {
-  stroke-dasharray: 1000;
-  animation: draw 2s linear infinite;
-}
-
-/* Gradient text */
+/* Gradient text for headings */
 .gradient-text {
   background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
   -webkit-background-clip: text;

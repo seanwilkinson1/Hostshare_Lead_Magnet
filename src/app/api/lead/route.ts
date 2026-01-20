@@ -1,81 +1,113 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import type { PropertyType, AmenityTier } from '@/lib/types';
-
-interface LeadRequest {
-  email: string;
-  firstName: string;
-  phone?: string;
-  sessionId: string;
-  propertyAddress: string;
-  propertyType: PropertyType;
-  amenityTier: AmenityTier;
-  marketingConsent: boolean;
-}
+import { leadRequestSchema, formatZodError } from '@/lib/validations';
+import { leadRateLimiter, getClientIp, checkRateLimit } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as LeadRequest;
+    // Rate limiting check
+    const clientIp = getClientIp(req);
+    const rateLimitResult = await checkRateLimit(leadRateLimiter, clientIp);
+
+    if (!rateLimitResult.success) {
+      return NextResponse.json(
+        {
+          error: 'Rate limit exceeded. Please try again later.',
+          retryAfter: rateLimitResult.reset,
+        },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(Math.ceil((rateLimitResult.reset || 0) / 1000)),
+          },
+        }
+      );
+    }
+
+    // Parse and validate request body
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid JSON body' },
+        { status: 400 }
+      );
+    }
+
+    const validation = leadRequestSchema.safeParse(body);
+    if (!validation.success) {
+      return NextResponse.json(
+        {
+          error: 'Validation failed',
+          details: formatZodError(validation.error),
+        },
+        { status: 400 }
+      );
+    }
+
     const {
       email,
       firstName,
+      phone,
       sessionId,
       propertyAddress,
       propertyType,
       amenityTier,
       marketingConsent,
-    } = body;
+    } = validation.data;
 
-    // Validate required fields
-    if (!email || !firstName || !sessionId || !propertyAddress) {
-      return NextResponse.json(
-        { error: 'Missing required fields' },
-        { status: 400 }
-      );
-    }
-
-    // Basic email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
-        { error: 'Invalid email address' },
-        { status: 400 }
-      );
-    }
-
-    // Check if email already exists for this session (prevent duplicates)
-    const { data: existingLead } = await supabase
-      .from('leads')
-      .select('id')
-      .eq('email', email)
-      .eq('session_id', sessionId)
+    // Verify session exists before creating lead
+    const { data: session, error: sessionError } = await supabase
+      .from('design_sessions')
+      .select('id, status')
+      .eq('id', sessionId)
       .single();
 
-    if (existingLead) {
-      // Lead already exists, just return success
-      return NextResponse.json({ success: true, leadId: existingLead.id });
+    if (sessionError || !session) {
+      return NextResponse.json(
+        { error: 'Invalid session. Please restart the design process.' },
+        { status: 400 }
+      );
     }
 
-    // Insert lead
+    // Use upsert with onConflict to handle race conditions
+    // This requires the unique constraint on (email, session_id) to be set up
     const { data: lead, error } = await supabase
       .from('leads')
-      .insert({
-        email,
-        first_name: firstName,
-        phone: body.phone || null,
-        session_id: sessionId,
-        property_address: propertyAddress,
-        property_type: propertyType,
-        amenity_tier: amenityTier,
-        marketing_consent: marketingConsent,
-      })
+      .upsert(
+        {
+          email,
+          first_name: firstName,
+          phone: phone || null,
+          session_id: sessionId,
+          property_address: propertyAddress,
+          property_type: propertyType,
+          amenity_tier: amenityTier,
+          marketing_consent: marketingConsent,
+        },
+        {
+          onConflict: 'email,session_id',
+          ignoreDuplicates: false,
+        }
+      )
       .select()
       .single();
 
     if (error) {
-      console.error('Failed to create lead:', error);
+      console.error('Failed to create/update lead:', error);
+
+      // Handle specific error cases
+      if (error.code === '23503') {
+        // Foreign key violation - session doesn't exist
+        return NextResponse.json(
+          { error: 'Invalid session. Please restart the design process.' },
+          { status: 400 }
+        );
+      }
+
       return NextResponse.json(
-        { error: 'Failed to save lead' },
+        { error: 'Failed to save your information. Please try again.' },
         { status: 500 }
       );
     }
@@ -84,7 +116,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error('Lead API error:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'An unexpected error occurred. Please try again.' },
       { status: 500 }
     );
   }

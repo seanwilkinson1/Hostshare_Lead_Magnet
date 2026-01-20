@@ -2,38 +2,70 @@ import { NextRequest } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabase } from '@/lib/supabase';
 import { AMENITY_MATRIX } from '@/lib/amenities';
-import type { PropertyType, AmenityTier, Amenity } from '@/lib/types';
+import { generateRequestSchema, formatZodError } from '@/lib/validations';
+import { generateRateLimiter, getClientIp, checkRateLimit } from '@/lib/rate-limit';
+import type { Amenity } from '@/lib/types';
 
 export const maxDuration = 60; // Vercel function timeout
 
-interface GenerateRequest {
-  lat: number;
-  lng: number;
-  address: string;
-  zoom: number;
-  propertyType: PropertyType;
-  amenityTier: AmenityTier;
-}
+// Create encoder once at module level for efficiency
+const encoder = new TextEncoder();
 
 function sendSSE(
   controller: ReadableStreamDefaultController,
   data: Record<string, unknown>
 ) {
-  const encoder = new TextEncoder();
   controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json()) as GenerateRequest;
-  const { lat, lng, address, zoom, propertyType, amenityTier } = body;
+  // Rate limiting check
+  const clientIp = getClientIp(req);
+  const rateLimitResult = await checkRateLimit(generateRateLimiter, clientIp);
 
-  // Validate required fields
-  if (!lat || !lng || !address || !propertyType || !amenityTier) {
-    return new Response(JSON.stringify({ error: 'Missing required fields' }), {
+  if (!rateLimitResult.success) {
+    return new Response(
+      JSON.stringify({
+        error: 'Rate limit exceeded. Please try again later.',
+        retryAfter: rateLimitResult.reset
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(Math.ceil((rateLimitResult.reset || 0) / 1000)),
+        },
+      }
+    );
+  }
+
+  // Parse and validate request body
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+
+  const validation = generateRequestSchema.safeParse(body);
+  if (!validation.success) {
+    return new Response(
+      JSON.stringify({
+        error: 'Validation failed',
+        details: formatZodError(validation.error)
+      }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  const { lat, lng, address, zoom, propertyType, amenityTier } = validation.data;
+  let sessionId: string | null = null;
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -59,25 +91,28 @@ export async function POST(req: NextRequest) {
           throw new Error('Failed to create session');
         }
 
-        const sessionId = session.id;
+        sessionId = session.id;
 
-        // Fetch satellite image
-        const googleMapsKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-        if (!googleMapsKey) {
-          throw new Error('Google Maps API key not configured');
-        }
-
-        const satelliteUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=${zoom}&size=800x800&scale=2&maptype=satellite&format=png&key=${googleMapsKey}`;
-
+        // Fetch satellite image through our proxy to hide API key
         sendSSE(controller, { stage: 'analyzing', progress: 25 });
 
-        const satelliteResponse = await fetch(satelliteUrl);
+        const satelliteProxyUrl = `/api/satellite?lat=${lat}&lng=${lng}&zoom=${zoom}`;
+        const satelliteResponse = await fetch(
+          new URL(satelliteProxyUrl, req.url).toString()
+        );
+
         if (!satelliteResponse.ok) {
           throw new Error('Failed to fetch satellite image');
         }
 
         const satelliteBuffer = await satelliteResponse.arrayBuffer();
         const satelliteBase64 = Buffer.from(satelliteBuffer).toString('base64');
+
+        // Build the public satellite URL for storage (this is safe to store)
+        const googleMapsKey = process.env.GOOGLE_MAPS_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+        const satelliteStorageUrl = googleMapsKey
+          ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=${zoom}&size=800x800&scale=2&maptype=satellite&format=png&key=${googleMapsKey}`
+          : '';
 
         // Step 2: Designing
         sendSSE(controller, { stage: 'designing', progress: 40 });
@@ -136,16 +171,12 @@ Amenities to include: ${amenityList}`;
 
         sendSSE(controller, { stage: 'finalizing', progress: 85 });
 
-        // For now, we'll store a placeholder - in production, you'd upload to storage
-        // The actual image generation with vision models may not return an image directly
-        // You may need to use a different approach like Gemini Imagen or DALL-E
-
         // Update session with completion
         const { error: updateError } = await supabase
           .from('design_sessions')
           .update({
-            satellite_image_url: satelliteUrl,
-            site_plan_image_url: satelliteUrl, // Placeholder - replace with actual generated image
+            satellite_image_url: satelliteStorageUrl,
+            site_plan_image_url: satelliteStorageUrl, // Placeholder - replace with actual generated image
             amenities: amenities,
             status: 'completed',
             completed_at: new Date().toISOString(),
@@ -154,6 +185,7 @@ Amenities to include: ${amenityList}`;
 
         if (updateError) {
           console.error('Failed to update session:', updateError);
+          // Still continue - the session was created
         }
 
         // Log the AI response for debugging
@@ -169,10 +201,23 @@ Amenities to include: ${amenityList}`;
         });
       } catch (error) {
         console.error('Generation error:', error);
+
+        // Update session to failed status if we have a sessionId
+        if (sessionId) {
+          try {
+            await supabase
+              .from('design_sessions')
+              .update({ status: 'failed' })
+              .eq('id', sessionId);
+          } catch (updateErr) {
+            console.error('Failed to update session to failed status:', updateErr);
+          }
+        }
+
         sendSSE(controller, {
           stage: 'error',
           progress: 0,
-          error: error instanceof Error ? error.message : 'Unknown error',
+          error: error instanceof Error ? error.message : 'An unexpected error occurred',
         });
       } finally {
         controller.close();

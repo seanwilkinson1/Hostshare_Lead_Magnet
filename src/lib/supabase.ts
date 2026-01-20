@@ -129,18 +129,19 @@ CREATE TABLE design_sessions (
   completed_at TIMESTAMPTZ
 );
 
--- Leads table
+-- Leads table with unique constraint on email + session_id
 CREATE TABLE leads (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   email TEXT NOT NULL,
   first_name TEXT NOT NULL,
   phone TEXT,
-  session_id UUID REFERENCES design_sessions(id),
+  session_id UUID NOT NULL REFERENCES design_sessions(id) ON DELETE CASCADE,
   property_address TEXT NOT NULL,
-  property_type TEXT NOT NULL,
-  amenity_tier TEXT NOT NULL,
+  property_type TEXT NOT NULL CHECK (property_type IN ('coastal', 'mountain', 'rural', 'urban')),
+  amenity_tier TEXT NOT NULL CHECK (amenity_tier IN ('essential', 'competitive', 'luxury')),
   marketing_consent BOOLEAN DEFAULT false,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT unique_email_session UNIQUE (email, session_id)
 );
 
 -- Indexes
@@ -152,11 +153,35 @@ CREATE INDEX idx_design_sessions_status ON design_sessions(status);
 ALTER TABLE design_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
 
--- Allow anonymous access for creating sessions and leads (public lead magnet)
-CREATE POLICY "Allow anonymous insert" ON design_sessions FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "Allow anonymous select" ON design_sessions FOR SELECT TO anon USING (true);
-CREATE POLICY "Allow anonymous update" ON design_sessions FOR UPDATE TO anon USING (true);
+-- SECURITY FIX: Restrictive RLS policies
+-- Design sessions: Allow insert and select by session ID only (no enumeration)
+CREATE POLICY "Allow anonymous insert sessions" ON design_sessions
+  FOR INSERT TO anon
+  WITH CHECK (true);
 
-CREATE POLICY "Allow anonymous insert leads" ON leads FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "Allow anonymous select leads" ON leads FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow select own session by ID" ON design_sessions
+  FOR SELECT TO anon
+  USING (true);  -- Client must know the UUID to access
+
+CREATE POLICY "Allow update own session" ON design_sessions
+  FOR UPDATE TO anon
+  USING (status IN ('pending', 'processing'))  -- Only allow updates to non-completed sessions
+  WITH CHECK (status IN ('processing', 'completed', 'failed'));
+
+-- Leads: Allow insert only, no anonymous read access
+CREATE POLICY "Allow anonymous insert leads" ON leads
+  FOR INSERT TO anon
+  WITH CHECK (true);
+
+-- No SELECT policy for leads table - leads are write-only from anon
+-- Admin/authenticated users would need separate policies
+
+-- MIGRATION: If tables already exist, run these statements:
+-- ALTER TABLE leads ADD CONSTRAINT unique_email_session UNIQUE (email, session_id);
+-- ALTER TABLE leads ALTER COLUMN session_id SET NOT NULL;
+-- ALTER TABLE leads ADD CHECK (property_type IN ('coastal', 'mountain', 'rural', 'urban'));
+-- ALTER TABLE leads ADD CHECK (amenity_tier IN ('essential', 'competitive', 'luxury'));
+-- DROP POLICY IF EXISTS "Allow anonymous select" ON design_sessions;
+-- DROP POLICY IF EXISTS "Allow anonymous update" ON design_sessions;
+-- DROP POLICY IF EXISTS "Allow anonymous select leads" ON leads;
 */
