@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { PROPERTY_TYPES } from '@/lib/amenities';
-import { PageSpinner } from '@/components/ui';
+import { PageSpinner, WizardHeader } from '@/components/ui';
 import type { PropertyType } from '@/lib/types';
 import { cn } from '@/lib/cn';
 
@@ -43,11 +43,13 @@ function PropertyTypeContent() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-green-50 to-white">
+    <main className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
+      <WizardHeader />
+
       {/* Progress Bar */}
       <div className="mx-auto max-w-3xl px-4 pt-8">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-green-600">Step 3 of 5</span>
+          <span className="font-medium text-brand-600">Step 3 of 5</span>
           <Link
             href={`/confirm?lat=${lat}&lng=${lng}&address=${encodeURIComponent(address)}`}
             className="text-gray-500 transition hover:text-gray-700"
@@ -57,7 +59,7 @@ function PropertyTypeContent() {
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
           <div
-            className="h-full rounded-full bg-green-600 transition-all duration-500"
+            className="h-full rounded-full bg-brand-600 transition-all duration-500"
             style={{ width: '60%' }}
           />
         </div>
@@ -84,7 +86,7 @@ function PropertyTypeContent() {
               className={cn(
                 'flex flex-col items-center rounded-2xl border-2 p-6 text-center transition',
                 selectedType === type.id
-                  ? 'border-green-500 bg-green-50 ring-2 ring-green-500/20'
+                  ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/20'
                   : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
               )}
             >
@@ -94,7 +96,7 @@ function PropertyTypeContent() {
               </h3>
               <p className="mt-2 text-sm text-gray-600">{type.description}</p>
               {selectedType === type.id && (
-                <div className="mt-4 flex items-center gap-1 text-sm font-medium text-green-600">
+                <div className="mt-4 flex items-center gap-1 text-sm font-medium text-brand-600">
                   <svg
                     className="h-4 w-4"
                     fill="none"
@@ -120,7 +122,7 @@ function PropertyTypeContent() {
           <button
             onClick={handleContinue}
             disabled={!selectedType}
-            className="w-full rounded-xl bg-green-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
+            className="w-full rounded-xl bg-brand-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
           >
             <span className="flex items-center justify-center gap-2">
               Continue

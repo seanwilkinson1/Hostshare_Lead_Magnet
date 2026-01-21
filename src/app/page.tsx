@@ -1,17 +1,20 @@
 import Link from 'next/link';
+import { FullHeader } from '@/components/ui';
 
 export default function LandingPage() {
   return (
     <main className="min-h-screen">
+      <FullHeader />
+
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-green-50 to-white">
+      <section className="relative overflow-hidden bg-gradient-to-b from-brand-50 to-white">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="text-center">
             {/* Badge */}
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-green-100 px-4 py-2 text-sm font-medium text-green-800">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-brand-100 px-4 py-2 text-sm font-medium text-brand-800">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500"></span>
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75"></span>
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-500"></span>
               </span>
               Free Design Tool
             </div>
@@ -19,7 +22,7 @@ export default function LandingPage() {
             {/* Headline */}
             <h1 className="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl md:text-6xl">
               See Your Property{' '}
-              <span className="gradient-text">Transformed</span>
+              <span className="highlight-box">Transformed</span>
             </h1>
 
             <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600 sm:text-xl">
@@ -32,7 +35,7 @@ export default function LandingPage() {
             <div className="mt-10">
               <Link
                 href="/address"
-                className="inline-flex items-center gap-2 rounded-full bg-green-600 px-8 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
+                className="inline-flex items-center gap-2 rounded-full bg-brand-600 px-8 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
               >
                 Enter Your Property Address
                 <svg
@@ -80,7 +83,7 @@ export default function LandingPage() {
                     <p className="text-xs font-semibold text-gray-900">
                       Fire Pit
                     </p>
-                    <p className="text-xs text-green-600">+25% revenue</p>
+                    <p className="text-xs text-brand-600">+25% revenue</p>
                   </div>
                 </div>
               </div>
@@ -91,7 +94,7 @@ export default function LandingPage() {
                     <p className="text-xs font-semibold text-gray-900">
                       Hot Tub
                     </p>
-                    <p className="text-xs text-green-600">+32% RevPAR</p>
+                    <p className="text-xs text-brand-600">+32% RevPAR</p>
                   </div>
                 </div>
               </div>
@@ -115,7 +118,7 @@ export default function LandingPage() {
           <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {/* Feature 1 */}
             <div className="rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition hover:shadow-md">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-green-100 text-2xl">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100 text-2xl">
                 🛁
               </div>
               <h3 className="mt-6 text-xl font-semibold text-gray-900">
@@ -123,7 +126,7 @@ export default function LandingPage() {
               </h3>
               <p className="mt-2 text-gray-600">
                 Properties with hot tubs see a{' '}
-                <span className="font-semibold text-green-600">
+                <span className="font-semibold text-brand-600">
                   32% increase in RevPAR
                 </span>
                 . The most requested amenity by guests.
@@ -140,7 +143,7 @@ export default function LandingPage() {
               </h3>
               <p className="mt-2 text-gray-600">
                 A simple fire pit provides a{' '}
-                <span className="font-semibold text-green-600">
+                <span className="font-semibold text-brand-600">
                   25% revenue boost
                 </span>
                 . Perfect for evening gatherings and memorable experiences.
@@ -157,7 +160,7 @@ export default function LandingPage() {
               </h3>
               <p className="mt-2 text-gray-600">
                 Add up to{' '}
-                <span className="font-semibold text-green-600">
+                <span className="font-semibold text-brand-600">
                   $58,970 in annual revenue
                 </span>
                 . The fastest-growing sport amenity for rentals.
@@ -182,7 +185,7 @@ export default function LandingPage() {
           <div className="mt-12 grid gap-8 sm:grid-cols-3">
             {/* Step 1 */}
             <div className="text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-2xl font-bold text-white">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">
                 1
               </div>
               <h3 className="mt-6 text-xl font-semibold text-gray-900">
@@ -195,7 +198,7 @@ export default function LandingPage() {
 
             {/* Step 2 */}
             <div className="text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-2xl font-bold text-white">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">
                 2
               </div>
               <h3 className="mt-6 text-xl font-semibold text-gray-900">
@@ -208,7 +211,7 @@ export default function LandingPage() {
 
             {/* Step 3 */}
             <div className="text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-2xl font-bold text-white">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">
                 3
               </div>
               <h3 className="mt-6 text-xl font-semibold text-gray-900">
@@ -224,7 +227,7 @@ export default function LandingPage() {
           <div className="mt-12 text-center">
             <Link
               href="/address"
-              className="inline-flex items-center gap-2 rounded-full bg-green-600 px-8 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700"
+              className="inline-flex items-center gap-2 rounded-full bg-brand-600 px-8 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700"
             >
               Start Your Free Design
               <svg

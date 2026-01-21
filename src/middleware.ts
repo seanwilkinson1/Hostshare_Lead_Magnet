@@ -58,6 +58,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * - public files (public folder)
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\..*|api/satellite).*)',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\..*|api/satellite|api/generate).*)',
   ],
 };

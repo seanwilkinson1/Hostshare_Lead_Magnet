@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Spinner, PageSpinner } from '@/components/ui';
+import { Spinner, PageSpinner, WizardHeader } from '@/components/ui';
 
 function ConfirmContent() {
   const router = useRouter();
@@ -49,11 +49,13 @@ function ConfirmContent() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-green-50 to-white">
+    <main className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
+      <WizardHeader />
+
       {/* Progress Bar */}
       <div className="mx-auto max-w-3xl px-4 pt-8">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-green-600">Step 2 of 5</span>
+          <span className="font-medium text-brand-600">Step 2 of 5</span>
           <Link
             href={`/address`}
             className="text-gray-500 transition hover:text-gray-700"
@@ -63,7 +65,7 @@ function ConfirmContent() {
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
           <div
-            className="h-full rounded-full bg-green-600 transition-all duration-500"
+            className="h-full rounded-full bg-brand-600 transition-all duration-500"
             style={{ width: '40%' }}
           />
         </div>
@@ -143,7 +145,7 @@ function ConfirmContent() {
 
             {/* Center Marker */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-4 w-4 rounded-full border-4 border-white bg-green-500 shadow-lg" />
+              <div className="h-4 w-4 rounded-full border-4 border-white bg-brand-500 shadow-lg" />
             </div>
           </div>
 
@@ -159,7 +161,7 @@ function ConfirmContent() {
         <div className="mt-8 flex flex-col gap-4 sm:flex-row">
           <button
             onClick={handleConfirm}
-            className="flex-1 rounded-xl bg-green-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
+            className="flex-1 rounded-xl bg-brand-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
           >
             <span className="flex items-center justify-center gap-2">
               Yes, This is My Property

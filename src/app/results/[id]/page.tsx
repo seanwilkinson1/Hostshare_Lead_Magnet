@@ -1,13 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Logo } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import type { PropertyType, AmenityTier, Amenity } from '@/lib/types';
 import { TIER_INFO, getPropertyTypeInfo } from '@/lib/amenities';
 import { cn } from '@/lib/cn';
+
+const MAX_REGENERATIONS = 3;
 
 interface SessionData {
   id: string;
@@ -20,6 +23,7 @@ interface SessionData {
   site_plan_image_url: string;
   amenities: Amenity[];
   status: string;
+  regeneration_count?: number;
 }
 
 export default function ResultsPage() {
@@ -29,33 +33,75 @@ export default function ResultsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'plan' | 'satellite'>('plan');
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [regenerationError, setRegenerationError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchSession() {
-      const { data, error } = await supabase
-        .from('design_sessions')
-        .select('*')
-        .eq('id', sessionId)
-        .single();
+  const fetchSession = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('design_sessions')
+      .select('*')
+      .eq('id', sessionId)
+      .single();
 
-      if (error || !data) {
-        setError('Design not found');
-        setIsLoading(false);
-        return;
-      }
-
-      setSession(data as SessionData);
+    if (error || !data) {
+      setError('Design not found');
       setIsLoading(false);
+      return;
     }
 
-    fetchSession();
+    setSession(data as SessionData);
+    setIsLoading(false);
   }, [sessionId]);
+
+  useEffect(() => {
+    fetchSession();
+  }, [fetchSession]);
+
+  const handleRegenerate = async () => {
+    if (!session || isRegenerating) return;
+
+    const currentCount = session.regeneration_count || 0;
+    if (currentCount >= MAX_REGENERATIONS) {
+      setRegenerationError('You have reached the maximum number of regenerations.');
+      return;
+    }
+
+    setIsRegenerating(true);
+    setRegenerationError(null);
+
+    try {
+      const response = await fetch('/api/regenerate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.id }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Regeneration failed');
+      }
+
+      // Update local state with new image
+      setSession(prev => prev ? {
+        ...prev,
+        site_plan_image_url: data.sitePlanImageUrl,
+        regeneration_count: data.regenerationCount,
+      } : null);
+    } catch (err) {
+      setRegenerationError(err instanceof Error ? err.message : 'Failed to regenerate design');
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const regenerationsRemaining = session ? MAX_REGENERATIONS - (session.regeneration_count || 0) : MAX_REGENERATIONS;
 
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <svg
-          className="h-8 w-8 animate-spin text-green-600"
+          className="h-8 w-8 animate-spin text-brand-600"
           fill="none"
           viewBox="0 0 24 24"
         >
@@ -87,7 +133,7 @@ export default function ResultsPage() {
           </p>
           <Link
             href="/"
-            className="mt-6 inline-block rounded-xl bg-green-600 px-6 py-3 font-semibold text-white transition hover:bg-green-700"
+            className="mt-6 inline-block rounded-xl bg-brand-600 px-6 py-3 font-semibold text-white transition hover:bg-brand-700"
           >
             Create a New Design
           </Link>
@@ -101,16 +147,14 @@ export default function ResultsPage() {
   const amenities = session.amenities || [];
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-green-50 to-white">
+    <main className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
       {/* Header */}
       <div className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <Link href="/" className="text-xl font-bold text-gray-900">
-            Hostshare
-          </Link>
+          <Logo size="sm" />
           <Link
             href="/"
-            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700"
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
           >
             Create New Design
           </Link>
@@ -120,7 +164,7 @@ export default function ResultsPage() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Title Section */}
         <div className="text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-green-100 px-4 py-2 text-sm font-medium text-green-800">
+          <div className="inline-flex items-center gap-2 rounded-full bg-brand-100 px-4 py-2 text-sm font-medium text-brand-800">
             <svg
               className="h-5 w-5"
               fill="none"
@@ -155,7 +199,7 @@ export default function ResultsPage() {
                 className={cn(
                   'rounded-lg px-4 py-2 text-sm font-medium transition',
                   viewMode === 'plan'
-                    ? 'bg-green-600 text-white'
+                    ? 'bg-brand-600 text-white'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 )}
               >
@@ -166,7 +210,7 @@ export default function ResultsPage() {
                 className={cn(
                   'rounded-lg px-4 py-2 text-sm font-medium transition',
                   viewMode === 'satellite'
-                    ? 'bg-green-600 text-white'
+                    ? 'bg-brand-600 text-white'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 )}
               >
@@ -176,18 +220,70 @@ export default function ResultsPage() {
 
             {/* Image Display */}
             <div className="overflow-hidden rounded-2xl border-4 border-white bg-white shadow-xl">
-              <Image
-                src={
-                  viewMode === 'plan'
-                    ? session.site_plan_image_url || session.satellite_image_url
-                    : session.satellite_image_url
-                }
-                alt={viewMode === 'plan' ? 'Site plan' : 'Satellite view'}
-                width={800}
-                height={800}
-                className="aspect-square w-full object-cover"
-                unoptimized
-              />
+              {/* Use img tag for data URLs (generated images), Next Image for external URLs */}
+              {(() => {
+                const imageUrl = viewMode === 'plan'
+                  ? session.site_plan_image_url || session.satellite_image_url
+                  : session.satellite_image_url;
+                const isDataUrl = imageUrl.startsWith('data:');
+
+                return isDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={imageUrl}
+                    alt={viewMode === 'plan' ? 'Site plan' : 'Satellite view'}
+                    className="aspect-square w-full object-cover"
+                  />
+                ) : (
+                  <Image
+                    src={imageUrl}
+                    alt={viewMode === 'plan' ? 'Site plan' : 'Satellite view'}
+                    width={800}
+                    height={800}
+                    className="aspect-square w-full object-cover"
+                    unoptimized
+                  />
+                );
+              })()}
+            </div>
+
+            {/* Regenerate Button */}
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <button
+                onClick={handleRegenerate}
+                disabled={isRegenerating || regenerationsRemaining <= 0}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition',
+                  isRegenerating || regenerationsRemaining <= 0
+                    ? 'cursor-not-allowed bg-gray-100 text-gray-400'
+                    : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                )}
+              >
+                {isRegenerating ? (
+                  <>
+                    <svg className="h-4 w-4 animate-spin\" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Regenerating...
+                  </>
+                ) : (
+                  <>
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Regenerate Design
+                  </>
+                )}
+              </button>
+              <p className="text-xs text-gray-500">
+                {regenerationsRemaining > 0
+                  ? `${regenerationsRemaining} regeneration${regenerationsRemaining !== 1 ? 's' : ''} remaining`
+                  : 'No regenerations remaining'}
+              </p>
+              {regenerationError && (
+                <p className="text-xs text-red-600">{regenerationError}</p>
+              )}
             </div>
 
             {/* Property Info */}
@@ -196,7 +292,7 @@ export default function ResultsPage() {
                 <span className="text-lg">{propertyTypeInfo.icon}</span>
                 {propertyTypeInfo.label}
               </span>
-              <span className="flex items-center gap-2 rounded-full bg-green-100 px-4 py-2 text-sm font-medium text-green-800">
+              <span className="flex items-center gap-2 rounded-full bg-brand-100 px-4 py-2 text-sm font-medium text-brand-800">
                 {tierInfo.label} • {tierInfo.roiContext}
               </span>
             </div>
@@ -219,7 +315,7 @@ export default function ResultsPage() {
                     className="rounded-lg border border-gray-100 bg-gray-50 p-4"
                   >
                     <div className="flex items-start gap-3">
-                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-green-600 text-sm font-bold text-white">
+                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
                         {index + 1}
                       </div>
                       <div className="flex-1">
@@ -230,7 +326,7 @@ export default function ResultsPage() {
                           {amenity.description}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-2">
-                          <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+                          <span className="rounded bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">
                             {amenity.roiImpact}
                           </span>
                           <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
@@ -247,11 +343,11 @@ export default function ResultsPage() {
         </div>
 
         {/* CTA Section */}
-        <div className="mt-16 rounded-2xl bg-gradient-to-r from-green-600 to-green-700 p-8 text-center text-white sm:p-12">
+        <div className="mt-16 rounded-2xl bg-gradient-to-r from-brand-600 to-brand-700 p-8 text-center text-white sm:p-12">
           <h2 className="text-2xl font-bold sm:text-3xl">
             Ready to Transform Your Property?
           </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-lg text-green-100">
+          <p className="mx-auto mt-4 max-w-2xl text-lg text-brand-100">
             Our team of STR optimization experts can help you prioritize
             improvements, find contractors, and maximize your rental income.
           </p>
@@ -260,7 +356,7 @@ export default function ResultsPage() {
               href="https://hostshare.co/consultation"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full rounded-xl bg-white px-8 py-4 text-lg font-semibold text-green-700 shadow-lg transition hover:bg-green-50 sm:w-auto"
+              className="w-full rounded-xl bg-white px-8 py-4 text-lg font-semibold text-brand-700 shadow-lg transition hover:bg-brand-50 sm:w-auto"
             >
               Book a Free Consultation
             </a>
@@ -284,8 +380,8 @@ export default function ResultsPage() {
           </p>
 
           <div className="mt-8 grid gap-6 sm:grid-cols-3">
-            <div className="rounded-xl bg-green-50 p-6 text-center">
-              <p className="text-3xl font-bold text-green-600">
+            <div className="rounded-xl bg-brand-50 p-6 text-center">
+              <p className="text-3xl font-bold text-brand-600">
                 {tierInfo.roiContext}
               </p>
               <p className="mt-2 text-sm text-gray-600">

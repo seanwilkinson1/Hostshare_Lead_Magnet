@@ -17,7 +17,7 @@ export function ProgressBar({ step, totalSteps }: ProgressBarProps) {
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
           <div
-            className="h-full rounded-full bg-green-600 transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all duration-300"
             style={{ width: `${percentage}%` }}
           />
         </div>

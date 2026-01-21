@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import Link from 'next/link';
 import { AddressAutocomplete } from '@/components/AddressAutocomplete';
-import { Spinner } from '@/components/ui';
+import { Spinner, WizardHeader } from '@/components/ui';
 import type { PropertyLocation } from '@/lib/types';
 
 export default function AddressPage() {
@@ -53,11 +53,13 @@ export default function AddressPage() {
 
   return (
     <APIProvider apiKey={apiKey}>
-      <main className="min-h-screen bg-gradient-to-b from-green-50 to-white">
+      <main className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
+        <WizardHeader />
+
         {/* Progress Bar */}
         <div className="mx-auto max-w-3xl px-4 pt-8">
           <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-green-600">Step 1 of 5</span>
+            <span className="font-medium text-brand-600">Step 1 of 5</span>
             <Link
               href="/"
               className="text-gray-500 transition hover:text-gray-700"
@@ -67,7 +69,7 @@ export default function AddressPage() {
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200">
             <div
-              className="h-full rounded-full bg-green-600 transition-all duration-500"
+              className="h-full rounded-full bg-brand-600 transition-all duration-500"
               style={{ width: '20%' }}
             />
           </div>
@@ -94,9 +96,9 @@ export default function AddressPage() {
 
             {/* Selected Address Preview */}
             {selectedLocation && (
-              <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-4">
+              <div className="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+                  <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
                     ✓
                   </div>
                   <div>
@@ -117,7 +119,7 @@ export default function AddressPage() {
               <button
                 onClick={handleContinue}
                 disabled={!selectedLocation || isSubmitting}
-                className="w-full rounded-xl bg-green-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
+                className="w-full rounded-xl bg-brand-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
               >
                 {isSubmitting ? (
                   <span className="flex items-center justify-center gap-2">
@@ -154,7 +156,7 @@ export default function AddressPage() {
             <ul className="mt-4 space-y-3 text-sm text-gray-600">
               <li className="flex items-start gap-2">
                 <svg
-                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-green-500"
+                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-brand-500"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -170,7 +172,7 @@ export default function AddressPage() {
               </li>
               <li className="flex items-start gap-2">
                 <svg
-                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-green-500"
+                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-brand-500"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -186,7 +188,7 @@ export default function AddressPage() {
               </li>
               <li className="flex items-start gap-2">
                 <svg
-                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-green-500"
+                  className="mt-0.5 h-5 w-5 flex-shrink-0 text-brand-500"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

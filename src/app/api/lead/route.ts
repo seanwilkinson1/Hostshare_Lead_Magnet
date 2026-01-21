@@ -65,6 +65,7 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (sessionError || !session) {
+      console.error('Session lookup failed:', sessionError?.message, sessionError?.code);
       return NextResponse.json(
         { error: 'Invalid session. Please restart the design process.' },
         { status: 400 }
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Failed to create/update lead:', error);
+      console.error('Failed to create/update lead:', error.message, error.code, error.details, error.hint);
 
       // Handle specific error cases
       if (error.code === '23503') {
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
       }
 
       return NextResponse.json(
-        { error: 'Failed to save your information. Please try again.' },
+        { error: `Failed to save: ${error.message}` },
         { status: 500 }
       );
     }

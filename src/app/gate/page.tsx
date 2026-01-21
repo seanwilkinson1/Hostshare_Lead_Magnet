@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
-import { Spinner, PageSpinner } from '@/components/ui';
+import { Spinner, PageSpinner, WizardHeader } from '@/components/ui';
 import type { PropertyType, AmenityTier } from '@/lib/types';
 
 function GateContent() {
@@ -80,11 +80,13 @@ function GateContent() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-green-50 to-white">
+    <main className="min-h-screen bg-gradient-to-b from-brand-50 to-white">
+      <WizardHeader />
+
       <div className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
         {/* Success Badge */}
         <div className="mb-8 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-green-100 px-4 py-2 text-sm font-medium text-green-800">
+          <div className="inline-flex items-center gap-2 rounded-full bg-brand-100 px-4 py-2 text-sm font-medium text-brand-800">
             <svg
               className="h-5 w-5"
               fill="none"
@@ -160,7 +162,7 @@ function GateContent() {
                     onChange={(e) =>
                       setFormData({ ...formData, email: e.target.value })
                     }
-                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     placeholder="you@example.com"
                   />
                 </div>
@@ -181,7 +183,7 @@ function GateContent() {
                     onChange={(e) =>
                       setFormData({ ...formData, firstName: e.target.value })
                     }
-                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     placeholder="John"
                   />
                 </div>
@@ -202,7 +204,7 @@ function GateContent() {
                     onChange={(e) =>
                       setFormData({ ...formData, phone: e.target.value })
                     }
-                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+                    className="mt-2 w-full rounded-xl border border-gray-300 px-4 py-3 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     placeholder="(555) 123-4567"
                   />
                 </div>
@@ -228,7 +230,7 @@ function GateContent() {
                         marketingConsent: e.target.checked,
                       })
                     }
-                    className="mt-1 h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                   />
                   <label htmlFor="consent" className="text-sm text-gray-600">
                     I agree to receive helpful tips and offers from Hostshare.
@@ -247,7 +249,7 @@ function GateContent() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full rounded-xl bg-green-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300"
+                  className="w-full rounded-xl bg-brand-600 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300"
                 >
                   {isSubmitting ? (
                     <span className="flex items-center justify-center gap-2">

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { supabase } from '@/lib/supabase';
 import { AMENITY_MATRIX } from '@/lib/amenities';
 import { generateRequestSchema, formatZodError } from '@/lib/validations';
@@ -119,64 +119,96 @@ export async function POST(req: NextRequest) {
 
         // Get amenities for this combination
         const amenities: Amenity[] = AMENITY_MATRIX[propertyType][amenityTier];
-        const amenityList = amenities.map((a) => a.name).join(', ');
-        const amenityDescriptions = amenities
-          .map((a, i) => `${i + 1}. ${a.name}: ${a.description}`)
+        const amenityLabels = amenities
+          .map((a, i) => `${i + 1}. "${a.name}" - ${a.description}`)
           .join('\n');
 
-        // Initialize Gemini
+        // Initialize Gemini with new SDK
         const geminiKey = process.env.GEMINI_API_KEY;
         if (!geminiKey) {
           throw new Error('Gemini API key not configured');
         }
 
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+        const ai = new GoogleGenAI({ apiKey: geminiKey });
 
         sendSSE(controller, { stage: 'adding_amenities', progress: 55 });
 
-        // Generate site plan
-        const prompt = `Transform this satellite aerial view of a ${propertyType} property into a professional architectural site plan drawing.
+        // Generate site plan prompt with explicit number-to-amenity mapping
+        const prompt = `
+          Redesign this satellite aerial view of a ${propertyType} property into a professional architectural site plan.
 
-PRESERVE: The exact property boundaries, building footprint, and driveway locations visible in the satellite image.
+          **Requirements:**
+          - Create a **Professional 2D Top-Down Architectural Landscape Site Plan**.
+          - RETAIN THE EXACT SHAPE AND BOUNDARIES of the property shown in the input image.
+          - Render in a high-quality, artistic "watercolor and marker" architectural illustration style.
+          - Show details: Property boundary (dashed line), existing building footprint (solid outline), driveways, and new amenities.
 
-ADD these labeled amenities in logical positions based on the property layout:
-${amenityDescriptions}
+          **CRITICAL - Add these amenities with EXACT numbered labels:**
+          ${amenityLabels}
 
-STYLE:
-- Clean architectural line drawing aesthetic
-- White/cream background with dark line work
-- Each amenity labeled with numbered callout (①, ②, ③, etc.)
-- Property boundary clearly marked with dashed line
-- Existing structures shown as solid outlines
-- New amenities shown with detailed icons/symbols
-- Include a simple north arrow and scale reference
-- Professional landscape architecture presentation quality
+          **IMPORTANT LABELING RULES:**
+          - Place a circled number next to EACH amenity: ①, ②, ③, ④
+          - The numbers MUST match this EXACT mapping:
+            ① = ${amenities[0]?.name || 'N/A'}
+            ${amenities[1] ? `② = ${amenities[1].name}` : ''}
+            ${amenities[2] ? `③ = ${amenities[2].name}` : ''}
+            ${amenities[3] ? `④ = ${amenities[3].name}` : ''}
+          - Position each amenity logically on the property, but the NUMBER must correspond to the amenity name above
 
-The result should look like a professional landscape architect's conceptual site plan.
+          **Visual Style:**
+          - Clean architectural line drawing aesthetic
+          - White/cream background with dark line work
+          - Each amenity clearly labeled with its corresponding circled number
+          - Professional landscape architecture presentation quality
+          - Include a simple north arrow and scale reference
 
-Amenities to include: ${amenityList}`;
+          Property Address: ${address}
+          Property Type: ${propertyType}
+
+          Do not change the camera angle. Keep it strict 2D Plan View from directly above.
+        `;
 
         sendSSE(controller, { stage: 'adding_amenities', progress: 70 });
 
-        const result = await model.generateContent([
-          {
-            inlineData: {
-              mimeType: 'image/png',
-              data: satelliteBase64,
-            },
+        // Call Gemini with image generation model (same as working landscape app)
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash-image',
+          contents: {
+            parts: [
+              { inlineData: { mimeType: 'image/png', data: satelliteBase64 } },
+              { text: prompt }
+            ]
           },
-          prompt,
-        ]);
+        });
 
         sendSSE(controller, { stage: 'finalizing', progress: 85 });
+
+        // Extract generated image from response
+        let sitePlanImageUrl = satelliteStorageUrl; // fallback to satellite
+
+        const parts = response.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          if (part.inlineData) {
+            const mimeType = part.inlineData.mimeType || 'image/png';
+            const imageData = part.inlineData.data;
+            sitePlanImageUrl = `data:${mimeType};base64,${imageData}`;
+            console.log('Generated image extracted successfully');
+            break;
+          }
+        }
+
+        // Log text response for debugging if present
+        const textResponse = response.text;
+        if (textResponse) {
+          console.log('Gemini text response:', textResponse.substring(0, 200));
+        }
 
         // Update session with completion
         const { error: updateError } = await supabase
           .from('design_sessions')
           .update({
             satellite_image_url: satelliteStorageUrl,
-            site_plan_image_url: satelliteStorageUrl, // Placeholder - replace with actual generated image
+            site_plan_image_url: sitePlanImageUrl,
             amenities: amenities,
             status: 'completed',
             completed_at: new Date().toISOString(),
@@ -188,11 +220,7 @@ Amenities to include: ${amenityList}`;
           // Still continue - the session was created
         }
 
-        // Log the AI response for debugging
-        console.log(
-          'Gemini response:',
-          result.response.text().substring(0, 200)
-        );
+        console.log('Site plan URL type:', sitePlanImageUrl.startsWith('data:') ? 'base64 data URL' : 'external URL');
 
         sendSSE(controller, {
           stage: 'complete',
@@ -228,8 +256,10 @@ Amenities to include: ${amenityList}`;
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      'Transfer-Encoding': 'chunked',
     },
   });
 }

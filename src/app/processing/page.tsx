@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { PageSpinner } from '@/components/ui';
+import { PageSpinner, WizardHeader } from '@/components/ui';
 import type { PropertyType, AmenityTier, ProcessingStatus } from '@/lib/types';
 
 const FACTS = [
@@ -78,6 +78,9 @@ function ProcessingContent() {
     abortControllerRef.current = controller;
 
     try {
+      console.log('[Processing] Starting fetch to /api/generate');
+
+      // Use fetch with streaming disabled to debug
       const response = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -92,70 +95,48 @@ function ProcessingContent() {
         signal: controller.signal,
       });
 
+      console.log('[Processing] Response status:', response.status);
+
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Failed to start generation');
+        const errorText = await response.text();
+        console.log('[Processing] Error response:', errorText);
+        throw new Error('Failed to start generation');
       }
 
-      // Use SSE to track progress with proper buffer handling
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
+      // Get full response text and parse all SSE messages
+      const text = await response.text();
+      console.log('[Processing] Full response:', text);
 
-      if (!reader) {
-        throw new Error('No response body');
-      }
+      // Parse all SSE messages from the response
+      const messages = text.split('\n\n').filter(m => m.trim());
 
-      let buffer = '';
+      for (const message of messages) {
+        if (message.startsWith('data: ')) {
+          try {
+            const data = JSON.parse(message.slice(6)) as ProcessingStatus;
+            console.log('[Processing] Parsed message:', data);
+            setStatus(data);
 
-      while (true) {
-        // Check if aborted
-        if (controller.signal.aborted) {
-          reader.cancel();
-          break;
-        }
-
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        // Append new data to buffer
-        buffer += decoder.decode(value, { stream: true });
-
-        // Process complete messages (separated by double newlines)
-        const messages = buffer.split('\n\n');
-        // Keep the last potentially incomplete message in the buffer
-        buffer = messages.pop() || '';
-
-        for (const message of messages) {
-          const lines = message.split('\n');
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6)) as ProcessingStatus;
-                setStatus(data);
-
-                if (data.stage === 'complete' && data.resultId) {
-                  // Navigate to gate page with result ID
-                  const params = new URLSearchParams({
-                    lat,
-                    lng,
-                    address,
-                    type: propertyType,
-                    tier: amenityTier,
-                    sessionId: data.resultId,
-                  });
-                  router.push(`/gate?${params.toString()}`);
-                  return;
-                }
-
-                if (data.stage === 'error') {
-                  setError(data.error || 'An error occurred');
-                  return;
-                }
-              } catch {
-                // Skip malformed JSON (shouldn't happen with buffer handling)
-                console.warn('Failed to parse SSE message:', line);
-              }
+            if (data.stage === 'complete' && data.resultId) {
+              // Navigate to gate page with result ID
+              const params = new URLSearchParams({
+                lat,
+                lng,
+                address,
+                type: propertyType,
+                tier: amenityTier,
+                sessionId: data.resultId,
+              });
+              router.push(`/gate?${params.toString()}`);
+              return;
             }
+
+            if (data.stage === 'error') {
+              setError(data.error || 'An error occurred');
+              return;
+            }
+          } catch (e) {
+            console.warn('Failed to parse SSE message:', message, e);
           }
         }
       }
@@ -170,21 +151,28 @@ function ProcessingContent() {
 
   // Start generation on mount, cleanup on unmount
   useEffect(() => {
+    console.log('[Processing] useEffect triggered, hasStarted:', hasStarted.current);
     if (!lat || !lng || !address || !propertyType || !amenityTier) {
+      console.log('[Processing] Missing params, redirecting');
       router.push('/address');
       return;
     }
 
     if (!hasStarted.current) {
+      console.log('[Processing] Starting generation...');
       hasStarted.current = true;
       startGeneration();
+    } else {
+      console.log('[Processing] Already started, skipping');
     }
 
     // Cleanup: abort any pending request when component unmounts
+    // Note: Disabled temporarily to debug - strict mode may be causing issues
     return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      console.log('[Processing] Cleanup called');
+      // if (abortControllerRef.current) {
+      //   abortControllerRef.current.abort();
+      // }
     };
   }, [lat, lng, address, propertyType, amenityTier, router, startGeneration]);
 
@@ -193,7 +181,7 @@ function ProcessingContent() {
 
   if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-50 to-white p-4">
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-brand-50 to-white p-4">
         <div className="max-w-md text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
             <svg
@@ -220,7 +208,7 @@ function ProcessingContent() {
               hasStarted.current = false;
               startGeneration();
             }}
-            className="mt-6 rounded-xl bg-green-600 px-6 py-3 font-semibold text-white transition hover:bg-green-700"
+            className="mt-6 rounded-xl bg-brand-600 px-6 py-3 font-semibold text-white transition hover:bg-brand-700"
           >
             Try Again
           </button>
@@ -230,15 +218,15 @@ function ProcessingContent() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-50 to-white p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-brand-50 to-white p-4">
       <div className="w-full max-w-md text-center">
         {/* Animated Icon */}
         <div className="mx-auto flex h-24 w-24 items-center justify-center">
           <div className="relative">
-            <div className="absolute inset-0 animate-ping rounded-full bg-green-400 opacity-25" />
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-green-100">
+            <div className="absolute inset-0 animate-ping rounded-full bg-brand-400 opacity-25" />
+            <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-brand-100">
               <svg
-                className="h-10 w-10 animate-pulse text-green-600"
+                className="h-10 w-10 animate-pulse text-brand-600"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -264,7 +252,7 @@ function ProcessingContent() {
         <div className="mt-8">
           <div className="h-3 overflow-hidden rounded-full bg-gray-200">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-green-500 to-green-600 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all duration-500"
               style={{ width: `${stageInfo.progress}%` }}
             />
           </div>
@@ -274,7 +262,7 @@ function ProcessingContent() {
         </div>
 
         {/* Rotating Facts */}
-        <div className="mt-12 rounded-xl border border-green-200 bg-green-50 p-6">
+        <div className="mt-12 rounded-xl border border-brand-200 bg-brand-50 p-6">
           <div className="flex items-center justify-center gap-3">
             <span className="text-3xl">{fact.emoji}</span>
             <p className="text-left text-gray-700">{fact.text}</p>

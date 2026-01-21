@@ -184,4 +184,14 @@ CREATE POLICY "Allow anonymous insert leads" ON leads
 -- DROP POLICY IF EXISTS "Allow anonymous select" ON design_sessions;
 -- DROP POLICY IF EXISTS "Allow anonymous update" ON design_sessions;
 -- DROP POLICY IF EXISTS "Allow anonymous select leads" ON leads;
+
+-- Add regeneration_count column for regenerate feature:
+-- ALTER TABLE design_sessions ADD COLUMN regeneration_count INTEGER DEFAULT 0;
+
+-- Fix RLS policy to allow regeneration of completed sessions:
+-- DROP POLICY IF EXISTS "Allow update own session" ON design_sessions;
+-- CREATE POLICY "Allow update own session" ON design_sessions
+--   FOR UPDATE TO anon
+--   USING (status IN ('pending', 'processing', 'completed'))
+--   WITH CHECK (status IN ('processing', 'completed', 'failed'));
 */
